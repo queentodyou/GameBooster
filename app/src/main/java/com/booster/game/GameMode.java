@@ -50,9 +50,8 @@ final class GameMode {
         e.apply();
 
         if (Store.flag(c, pkg, "clean", true)) Sys.boost(c);
-        if (Store.flag(c, pkg, "hud", true) && Settings.canDrawOverlays(c)) {
-            c.startForegroundService(new Intent(c, HudService.class));
-        }
+        // layanan memantau layar, menampilkan HUD, dan mengakhiri sesi saat game ditutup
+        c.startForegroundService(new Intent(c, HudService.class));
     }
 
     static void stop(Context c) {
@@ -82,6 +81,6 @@ final class GameMode {
         Store.addSession(c, pkg, (System.currentTimeMillis() - p.getLong("sessionStart", System.currentTimeMillis())) / 1000);
         p.edit().remove("session").remove("sessionStart").remove("oldDnd").remove("oldBright")
                 .remove("oldBrightMode").remove("oldRotation").remove("oldVolume").apply();
-        c.stopService(new Intent(c, HudService.class));
+        if (!p.getBoolean("autoWatch", false)) c.stopService(new Intent(c, HudService.class));
     }
 }

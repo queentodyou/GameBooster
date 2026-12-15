@@ -1,12 +1,12 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ekstrak zip bila ada
-        run: if [ -f GameBooster.zip ]; then unzip -o GameBooster.zip; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -14,8 +14,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle :app:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GameBooster-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Build
+        run: gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Simpan log bila gagal
+        if: failure()
+        run: |
+          git config user.name ci && git config user.email ci@example.com
+          git checkout --orphan buildlog && git rm -rf -q . || true
+          grep -E "error:|warning: \[|FAILED|What went wrong|> " ../build.log build.log 2>/dev/null | head -80 > errors.txt || true
+          git add -f build.log errors.txt 2>/dev/null; git commit -qm "log" && git push -f origin buildlog
+      - name: Rilis APK
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk GameBooster.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest GameBooster.apk --title "Game Booster (terbaru)" --notes "APK hasil build otomatis" --target "$GITHUB_SHA"
