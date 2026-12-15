@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.efootball.cfg'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.efootball.cfg'
+        minSdk 26
+        // target 29 agar Android 10-12 masih mengizinkan akses folder Android/data
+        targetSdk 29
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
