@@ -15,7 +15,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build
-        run: gradle :app:assembleDebug :efootballcfg:assembleDebug --no-daemon --console=plain 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: gradle :app:assembleDebug :efootballcfg:assembleDebug :adblock:assembleDebug --no-daemon --console=plain 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Simpan log bila gagal
         if: failure()
         run: |
@@ -31,4 +31,5 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk GameBooster.apk
           gh release delete latest -y --cleanup-tag || true
           cp efootballcfg/build/outputs/apk/debug/efootballcfg-debug.apk EfootballConfig.apk
-          gh release create latest GameBooster.apk EfootballConfig.apk --title "Game Booster (terbaru)" --notes "APK hasil build otomatis" --target "$GITHUB_SHA"
+          cp adblock/build/outputs/apk/debug/adblock-debug.apk BlokIklan.apk
+          gh release create latest GameBooster.apk EfootballConfig.apk BlokIklan.apk --title "Game Booster (terbaru)" --notes "APK hasil build otomatis" --target "$GITHUB_SHA"
