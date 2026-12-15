@@ -135,6 +135,14 @@ final class Sys {
         return d == null ? 60 : Math.round(d.getRefreshRate());
     }
 
+    @SuppressWarnings("deprecation")
+    static int[] screen(Context c) {
+        Display d = ((DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY);
+        android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+        d.getRealMetrics(m);
+        return new int[]{m.widthPixels, m.heightPixels};
+    }
+
     static float maxHz(Context c) {
         Display d = ((DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY);
         float best = 60;

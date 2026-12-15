@@ -4,6 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -43,9 +47,12 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFF0B0F1A, CARD = 0xFF151B2B, ACCENT = Widgets.ACCENT, GRAY = Widgets.GRAY;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Float> ramHist = new ArrayList<>(), tempHist = new ArrayList<>();
-    private final TextView[] nav = new TextView[4];
+    private final TextView[] nav = new TextView[5];
     private LinearLayout content;
     private int tab;
+    private String page;
+    private LinearLayout shapeRow;
+    private FrameLayout previewBox;
 
     private Widgets.Gauge gRam, gTemp, gBat;
     private Widgets.Graph grRam, grTemp;
@@ -83,13 +90,13 @@ public class MainActivity extends Activity {
 
         LinearLayout bar = new LinearLayout(this);
         bar.setBackgroundColor(CARD);
-        String[] names = {"🏠\nBeranda", "🎮\nGame", "🛠\nAlat", "⚙\nSetelan"};
+        String[] names = {"🏠\nBeranda", "🎮\nGame", "✨\nFitur Pro", "🛠\nAlat", "⚙\nSetelan"};
         for (int i = 0; i < names.length; i++) {
             final int n = i;
             TextView t = text(names[i], 12);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(10), 0, dp(10));
-            t.setOnClickListener(v -> { tab = n; render(); });
+            t.setOnClickListener(v -> { tab = n; page = null; render(); });
             nav[i] = t;
             bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -113,10 +120,13 @@ public class MainActivity extends Activity {
     private void render() {
         content.removeAllViews();
         gRam = gTemp = gBat = null;
+        shapeRow = null;
+        previewBox = null;
         for (int i = 0; i < nav.length; i++) nav[i].setTextColor(i == tab ? ACCENT : GRAY);
         if (tab == 0) home();
         else if (tab == 1) games();
-        else if (tab == 2) tools();
+        else if (tab == 2) features();
+        else if (tab == 3) tools();
         else settings();
     }
 
@@ -456,6 +466,224 @@ public class MainActivity extends Activity {
             if (extra != null) extra.accept(on);
         });
         content.addView(s);
+    }
+
+    // ================= Fitur Pro =================
+    private static final int[] RET_COLORS = {0xFF00FF00, 0xFFFF3B30, 0xFF00E5FF, 0xFFFFD60A, 0xFFFFFFFF, 0xFFFF2DAA};
+
+    @Override public void onBackPressed() {
+        if (tab == 2 && page != null) { page = null; render(); } else super.onBackPressed();
+    }
+
+    private boolean accessOn() {
+        String s = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return s != null && s.contains(getPackageName()) && s.contains("GameAccess");
+    }
+
+    private GradientDrawable shape(int color, int radiusDp, boolean oval) {
+        GradientDrawable g = new GradientDrawable();
+        if (oval) g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private void setPref(String k, int v) {
+        Store.p(this).edit().putInt(k, v).apply();
+    }
+
+    private void features() {
+        if (page == null) {
+            title("✨ Fitur Pro");
+            featureCard("🎮", 0xFF3A7BFF, "Gamepad ke sentuhan", "Petakan tombol gamepad ke posisi tombol di layar game", () -> page = "pad");
+            featureCard("🧠", 0xFF7A5CFF, "CPU dan GPU", "Info CPU dan cara mengaktifkan Mode Performa Android", () -> page = "cpu");
+            featureCard("🏷", 0xFFFF4D9D, "Kategori game", "Ubah aplikasi menjadi game atau sebaliknya", () -> pickApps("Pilih game", "games"));
+            featureCard("🎯", 0xFFFF8A3D, "Bantuan bidik", "Tampilkan reticle di tengah layar game", () -> page = "aim");
+            featureCard("⏩", 0xFF1E88E5, "Lewati intro otomatis", "Ketuk layar otomatis agar intro game cepat lewat", () -> page = "intro");
+            return;
+        }
+        switch (page) {
+            case "pad": padPage(); break;
+            case "cpu": cpuPage(); break;
+            case "aim": aimPage(); break;
+            default: introPage(); break;
+        }
+    }
+
+    private void featureCard(String icon, int color, String name, String desc, Runnable r) {
+        LinearLayout row = box();
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = text(icon, 20);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(shape(color, 0, true));
+        row.addView(ic, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(14), 0, 0, 0);
+        col.addView(text(name, 16));
+        TextView d = text(desc, 12);
+        d.setTextColor(GRAY);
+        col.addView(d);
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        row.setOnClickListener(v -> { r.run(); render(); });
+    }
+
+    private void subHeader(String name) {
+        TextView t = text("←   " + name, 20);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(ACCENT);
+        t.setPadding(0, dp(8), 0, dp(12));
+        t.setOnClickListener(v -> { page = null; render(); });
+        content.addView(t);
+    }
+
+    private void accessCard() {
+        boolean ok = accessOn();
+        LinearLayout b = box();
+        TextView t = text(ok ? "✔ Layanan aksesibilitas aktif" : "✖ Layanan aksesibilitas belum aktif", 15);
+        t.setTextColor(ok ? ACCENT : 0xFFFF4D6D);
+        b.addView(t);
+        TextView w = text("Dipakai untuk membaca tombol gamepad dan membuat ketukan di layar. Aplikasi tidak membaca isi layar.", 12);
+        w.setTextColor(GRAY);
+        b.addView(w);
+        if (!ok) b.addView(small("Buka pengaturan aksesibilitas", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+    }
+
+    private void gameSwitches(String flag) {
+        PackageManager pm = getPackageManager();
+        LinearLayout b = box();
+        int n = 0;
+        for (ApplicationInfo a : Sys.launchable(this)) {
+            String pkg = a.packageName;
+            if (!Sys.gamePkg(this, pkg)) continue;
+            n++;
+            Switch s = new Switch(this);
+            s.setText(a.loadLabel(pm));
+            s.setTextColor(Color.WHITE);
+            s.setChecked(Store.flag(this, pkg, flag, false));
+            s.setPadding(0, dp(6), 0, dp(6));
+            s.setOnCheckedChangeListener((v, on) -> Store.setFlag(this, pkg, flag, on));
+            b.addView(s);
+        }
+        if (n == 0) b.addView(text("Belum ada game. Tambahkan lewat Kategori game.", 13));
+    }
+
+    private void padPage() {
+        subHeader("Gamepad ke sentuhan");
+        accessCard();
+        card("Cara pakai:\n1. Aktifkan layanan aksesibilitas di atas.\n2. Nyalakan game di bawah.\n"
+                + "3. Buka game dari tab Game dengan gamepad terhubung, ketuk garis hijau di tepi kiri layar, lalu pilih 'Atur tombol gamepad'.\n"
+                + "4. Seret lingkaran ke posisi tombol di layar game, lalu Simpan.");
+        gameSwitches("padOn");
+        LinearLayout l = box();
+        slider(l, "Kecepatan turbo (ms antar ketukan)", 300, Store.p(this).getInt("turboMs", 100),
+                v -> setPref("turboMs", Math.max(40, v)));
+        card("Batasan: tombol gamepad diubah menjadi ketukan layar, jadi stik analog tidak didukung dan tombol tidak bisa "
+                + "ditahan (gunakan turbo). Jangan menyentuh layar sambil memakai gamepad, karena Android membatalkan sentuhan lain "
+                + "saat ada ketukan buatan. L2/R2 hanya terbaca bila gamepad mengirimnya sebagai tombol. Menukar tombol gamepad ke "
+                + "tombol gamepad lain tidak bisa dilakukan tanpa akses sistem.");
+    }
+
+    private void cpuPage() {
+        subHeader("CPU dan GPU");
+        card(Sys.cpu());
+        button("Segarkan", v -> render());
+        card("Aplikasi biasa tidak bisa mengubah clock CPU atau GPU. Yang tersedia di Android 12 ke atas adalah Mode Game bawaan sistem, "
+                + "yang bisa diatur lewat ADB. Salin perintahnya lalu jalankan dari komputer (USB debugging) atau terminal ADB nirkabel. "
+                + "Perintah ini belum saya uji di HP Anda. Untuk mengembalikan, ganti 'performance' dengan 'standard'.");
+        if (Build.VERSION.SDK_INT < 31) {
+            card("HP Anda memakai Android " + Build.VERSION.RELEASE + ", Mode Game belum tersedia.");
+            return;
+        }
+        PackageManager pm = getPackageManager();
+        for (ApplicationInfo a : Sys.launchable(this)) {
+            if (!Sys.gamePkg(this, a.packageName)) continue;
+            button("Salin perintah: " + a.loadLabel(pm), v -> {
+                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(
+                        ClipData.newPlainText("adb", "adb shell cmd game mode performance " + a.packageName));
+                toast("Perintah disalin");
+            });
+        }
+    }
+
+    private void aimPage() {
+        subHeader("Bantuan bidik");
+        globalSwitch("Tampilkan reticle saat main", "crosshair", false, null);
+        previewBox = new FrameLayout(this);
+        previewBox.setBackground(shape(0xFF1B2A1F, 16, false));
+        content.addView(previewBox, new LinearLayout.LayoutParams(-1, dp(160)));
+        refreshPreview();
+
+        LinearLayout sb = box();
+        TextView st = text("Bentuk", 13);
+        st.setTextColor(GRAY);
+        sb.addView(st);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        shapeRow = new LinearLayout(this);
+        hs.addView(shapeRow);
+        sb.addView(hs);
+        buildShapes();
+
+        LinearLayout l = box();
+        slider(l, "Ukuran (dp)", 120, Store.p(this).getInt("crossSize", 40), v -> { setPref("crossSize", Math.max(20, v)); refreshPreview(); });
+        slider(l, "Ketebalan garis (dp)", 8, Store.p(this).getInt("retThick", 2), v -> { setPref("retThick", Math.max(1, v)); refreshPreview(); });
+        slider(l, "Kepekatan %", 100, Store.p(this).getInt("retAlpha", 80), v -> { setPref("retAlpha", Math.max(20, v)); refreshPreview(); });
+        slider(l, "Geser kiri/kanan (dp, 100 = tengah)", 200, Store.p(this).getInt("retDx", 0) + 100, v -> { setPref("retDx", v - 100); refreshPreview(); });
+        slider(l, "Geser atas/bawah (dp, 100 = tengah)", 200, Store.p(this).getInt("retDy", 0) + 100, v -> { setPref("retDy", v - 100); refreshPreview(); });
+
+        LinearLayout cb = box();
+        TextView ct = text("Warna", 13);
+        ct.setTextColor(GRAY);
+        cb.addView(ct);
+        LinearLayout colors = new LinearLayout(this);
+        for (int c : RET_COLORS) {
+            View dot = new View(this);
+            dot.setBackground(shape(c, 0, true));
+            dot.setOnClickListener(v -> { setPref("crossColor", c); refreshPreview(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+            lp.setMargins(dp(4), dp(6), dp(4), 0);
+            colors.addView(dot, lp);
+        }
+        cb.addView(colors);
+        card("Perubahan terlihat di game saat sesi berikutnya dimulai. Reticle dianggap curang oleh sebagian game online; cek aturannya.");
+    }
+
+    private void buildShapes() {
+        shapeRow.removeAllViews();
+        int cur = Store.p(this).getInt("retShape", 1);
+        for (int i = 0; i < Widgets.Reticle.SHAPES; i++) {
+            final int n = i;
+            FrameLayout f = new FrameLayout(this);
+            f.setBackground(shape(i == cur ? 0xFF1E5F4F : 0xFF232B40, 10, false));
+            f.addView(new Widgets.Reticle(this, i, dp(32), dp(2), Color.WHITE), new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(56));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            f.setOnClickListener(v -> { setPref("retShape", n); buildShapes(); refreshPreview(); });
+            shapeRow.addView(f, lp);
+        }
+    }
+
+    private void refreshPreview() {
+        if (previewBox == null) return;
+        previewBox.removeAllViews();
+        float d = getResources().getDisplayMetrics().density;
+        Widgets.Reticle r = Widgets.Reticle.fromPrefs(this, d);
+        r.setTranslationX(dp(Store.p(this).getInt("retDx", 0)));
+        r.setTranslationY(dp(Store.p(this).getInt("retDy", 0)));
+        r.setAlpha(Store.p(this).getInt("retAlpha", 80) / 100f);
+        previewBox.addView(r, new FrameLayout.LayoutParams(r.size, r.size, Gravity.CENTER));
+    }
+
+    private void introPage() {
+        subHeader("Lewati intro otomatis");
+        accessCard();
+        card("Setelah game dibuka dari Game Booster, layar diketuk otomatis di tengah selama beberapa detik agar intro dan layar 'ketuk untuk mulai' cepat lewat.");
+        gameSwitches("introOn");
+        LinearLayout l = box();
+        slider(l, "Lama mengetuk (detik)", 30, Store.p(this).getInt("introSec", 10), v -> setPref("introSec", Math.max(3, v)));
+        slider(l, "Jeda antar ketukan (ms)", 2000, Store.p(this).getInt("introMs", 700), v -> setPref("introMs", Math.max(300, v)));
+        card("Fitur ini bersifat percobaan. Ketukan otomatis bisa mengenai iklan atau tombol di tengah layar, jadi nyalakan hanya untuk game yang aman.");
     }
 
     // ================= Komponen UI =================

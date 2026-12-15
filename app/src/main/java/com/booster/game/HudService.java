@@ -47,6 +47,9 @@ public class HudService extends Service {
     private Context ui;
     private WindowManager wm;
     private float density;
+    private boolean editing;
+    private int panelHeight;
+    private View editor;
     private boolean running, hudShown, handleShown, crossShown, panelShown, expanded = true;
     private LinearLayout hud;
     private TextView hudText;
@@ -155,6 +158,10 @@ public class HudService extends Service {
 
         boolean focused = !usage || session.equals(front);
         if (focused) lastFocus = now;
+        if (editing) {
+            if (focused) return;
+            closeEditor();
+        }
 
         if (!focused) {
             hideAll();
@@ -340,28 +347,18 @@ public class HudService extends Service {
     }
 
     private void addCrosshair() {
-        final int color = Store.p(this).getInt("crossColor", Color.GREEN);
-        final int size = dp(Store.p(this).getInt("crossSize", 40));
-        crosshair = new View(ui) {
-            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-            @Override protected void onDraw(Canvas c) {
-                float m = size / 2f;
-                paint.setColor(color);
-                paint.setStrokeWidth(dp(2));
-                c.drawLine(0, m, m - dp(3), m, paint);
-                c.drawLine(m + dp(3), m, size, m, paint);
-                c.drawLine(m, 0, m, m - dp(3), paint);
-                c.drawLine(m, m + dp(3), m, size, paint);
-                c.drawCircle(m, m, dp(1), paint);
-            }
-        };
+        android.content.SharedPreferences sp = Store.p(this);
+        Widgets.Reticle r = Widgets.Reticle.fromPrefs(ui, density);
+        crosshair = r;
         WindowManager.LayoutParams p = overlay(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        p.width = size;
-        p.height = size;
+        p.width = r.size;
+        p.height = r.size;
         p.gravity = Gravity.CENTER;
-        p.alpha = 0.8f; // Android 12+ memblokir sentuhan bila overlay terlalu pekat
+        p.x = dp(sp.getInt("retDx", 0));
+        p.y = dp(sp.getInt("retDy", 0));
+        // Android 12+ memblokir sentuhan bila overlay lebih pekat dari 0,8
+        p.alpha = Math.min(0.8f, sp.getInt("retAlpha", 80) / 100f);
         wm.addView(crosshair, p);
         crossShown = true;
     }
@@ -386,6 +383,7 @@ public class HudService extends Service {
             panel = buildPanel();
             WindowManager.LayoutParams p = overlay(0);
             p.width = dp(270);
+            p.height = panelHeight;
             p.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
             p.x = dp(16);
             wm.addView(panel, p);
@@ -479,6 +477,12 @@ public class HudService extends Service {
         });
         l.addView(boost);
 
+        Button pad = new Button(ui);
+        pad.setText("Atur tombol gamepad");
+        pad.setAllCaps(false);
+        pad.setOnClickListener(v -> { togglePanel(); openEditor(); });
+        l.addView(pad);
+
         Button end = new Button(ui);
         end.setText("Akhiri sesi");
         end.setAllCaps(false);
@@ -490,7 +494,52 @@ public class HudService extends Service {
         close.setAllCaps(false);
         close.setOnClickListener(v -> togglePanel());
         l.addView(close);
-        return l;
+        l.measure(View.MeasureSpec.makeMeasureSpec(dp(270), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        panelHeight = Math.min(l.getMeasuredHeight(), (int) (Sys.screen(this)[1] * 0.85f));
+        android.widget.ScrollView sv = new android.widget.ScrollView(ui);
+        sv.setBackground(rounded(0xF0151B2B, 16));
+        l.setBackground(null);
+        sv.addView(l);
+        return sv;
+    }
+
+    private void openEditor() {
+        final String session = Store.p(this).getString("session", null);
+        if (session == null) return;
+        hideAll();
+        editing = true;
+        int[] sc = Sys.screen(this);
+        editor = new PadEditor(ui, Store.p(this).getString(session + ".pad", ""), sc[0], sc[1], data -> {
+            if (data != null) {
+                Store.p(this).edit().putString(session + ".pad", data).apply();
+                Store.setFlag(this, session, "padOn", true);
+                Toast.makeText(this, "Tombol gamepad disimpan", Toast.LENGTH_SHORT).show();
+            }
+            closeEditor();
+        });
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+        if (Build.VERSION.SDK_INT >= 28) {
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        try {
+            wm.addView(editor, p);
+        } catch (Exception e) {
+            editing = false;
+        }
+    }
+
+    private void closeEditor() {
+        try {
+            if (editor != null) wm.removeView(editor);
+        } catch (Exception ignored) {
+            // sudah dilepas
+        }
+        editor = null;
+        editing = false;
     }
 
     private static final class Seek implements SeekBar.OnSeekBarChangeListener {
@@ -510,6 +559,7 @@ public class HudService extends Service {
     @Override public void onDestroy() {
         running = false;
         handler.removeCallbacksAndMessages(null);
+        closeEditor();
         hideAll();
         super.onDestroy();
     }

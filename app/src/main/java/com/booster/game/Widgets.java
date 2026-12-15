@@ -205,4 +205,68 @@ final class Widgets {
             c.drawText(sub, cx, cy + s * 0.13f, p);
         }
     }
+
+    /** Reticle bidik dengan 7 bentuk. */
+    static class Reticle extends View {
+        static final int SHAPES = 7;
+        final int size;
+        private final int shape, thick, color;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Reticle(Context c, int shape, int size, int thick, int color) {
+            super(c);
+            this.shape = shape;
+            this.size = size;
+            this.thick = thick;
+            this.color = color;
+        }
+
+        static Reticle fromPrefs(Context c, float d) {
+            android.content.SharedPreferences sp = Store.p(c);
+            return new Reticle(c, sp.getInt("retShape", 1), Math.round(sp.getInt("crossSize", 40) * d),
+                    Math.max(1, Math.round(sp.getInt("retThick", 2) * d)), sp.getInt("crossColor", 0xFF00FF00));
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(size, size);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float m = size / 2f, t = thick, e = t * 1.5f, gap = size * 0.18f;
+            p.setColor(color);
+            p.setStrokeWidth(t);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStyle(Paint.Style.STROKE);
+            switch (shape) {
+                case 0:
+                case 1:
+                    c.drawCircle(m, m, m - e, p);
+                    break;
+                case 2:
+                    c.drawLine(e, e, size - e, size - e, p);
+                    c.drawLine(size - e, e, e, size - e, p);
+                    break;
+                case 3:
+                case 4:
+                    for (int sx = -1; sx <= 1; sx += 2) {
+                        for (int sy = -1; sy <= 1; sy += 2) {
+                            c.drawLine(m + sx * gap, m + sy * gap, m + sx * (m - e), m + sy * (m - e), p);
+                        }
+                    }
+                    break;
+                case 5:
+                    c.drawLine(e, m, m - gap, m, p);
+                    c.drawLine(m + gap, m, size - e, m, p);
+                    c.drawLine(m, e, m, m - gap, p);
+                    c.drawLine(m, m + gap, m, size - e, p);
+                    break;
+                default:
+                    break;
+            }
+            if (shape == 1 || shape == 4 || shape == 5 || shape == 6) {
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(m, m, Math.max(t * 1.1f, 2f), p);
+            }
+        }
+    }
 }
