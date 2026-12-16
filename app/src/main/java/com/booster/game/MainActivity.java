@@ -332,6 +332,14 @@ public class MainActivity extends Activity {
         TextView net = card("Tes ping belum dijalankan");
         button("Tes ping & jitter", v -> pingTest(net));
         button("Info CPU", v -> dialog("CPU", Sys.cpu()));
+        button("Tips game port (emulator Windows/Android)", v -> dialog("Tips game berat",
+                "• Turunkan resolusi render di emulator/launcher game, ini penghemat panas terbesar.\n"
+                + "• Batasi FPS ke 30 atau 60 bila game tidak butuh lebih.\n"
+                + "• Pilih driver grafis dan preset sesuai chipset HP, ikuti dokumentasi emulatornya.\n"
+                + "• Lepas casing tebal dan jangan main sambil mengisi daya; pakai kipas pendingin eksternal bila ada.\n"
+                + "• Tutup aplikasi lain dan matikan sinkronisasi latar.\n"
+                + "• Pakai Mode Dingin otomatis di Setelan agar kecerahan dan refresh rate turun sebelum HP terlalu panas.\n\n"
+                + "Aplikasi ini tidak bisa menaikkan performa CPU/GPU atau mendinginkan HP secara fisik; ia hanya mengurangi beban di luar game."));
         button("Info perangkat & layar", v -> dialog("Perangkat", deviceInfo()));
         button("Tes multi-sentuh", v -> touchTest());
         button("Daftar pengecualian boost", v -> pickApps("Jangan ditutup saat boost", "whitelist"));
@@ -421,6 +429,23 @@ public class MainActivity extends Activity {
         permission("Akses Jangan Ganggu", "Untuk memblokir notifikasi saat main",
                 nm.isNotificationPolicyAccessGranted(), new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
 
+        globalSwitch("Mode Dingin otomatis saat HP panas", "cool", true, null);
+        globalSwitch("Batasi refresh rate 60 Hz saat panas", "coolHz", true, null);
+        globalSwitch("Kurangi animasi sistem saat main (perlu izin khusus)", "animScale", false, null);
+        LinearLayout sec = box();
+        boolean ok = Cooler.secure(this);
+        TextView st = text((ok ? "✔ " : "✖ ") + "Izin khusus (hemat baterai otomatis dan animasi)", 15);
+        st.setTextColor(ok ? ACCENT : 0xFFFF4D6D);
+        sec.addView(st);
+        TextView sw = text("Tanpa izin ini, Mode Dingin hanya menurunkan kecerahan dan refresh rate. Izin diberikan sekali lewat ADB dari komputer:\n"
+                + "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS", 12);
+        sw.setTextColor(GRAY);
+        sec.addView(sw);
+        if (!ok) sec.addView(small("Salin perintah", v -> {
+            ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("adb",
+                    "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"));
+            toast("Perintah disalin");
+        }));
         globalSwitch("Layar tetap menyala saat main", "keepOn", true, null);
         globalSwitch("Minta refresh rate tertinggi (tergantung HP)", "highHz", false, null);
         globalSwitch("Crosshair di tengah layar", "crosshair", false, null);

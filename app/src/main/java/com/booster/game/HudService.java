@@ -61,6 +61,7 @@ public class HudService extends Service {
     private volatile boolean pinging;
     private int ticks;
     private boolean warned;
+    private int coolOk;
     private String suppressed;
     private float headroom = Float.NaN;
 
@@ -189,6 +190,24 @@ public class HudService extends Service {
             Toast.makeText(this, "HP panas (" + t + " °C). Istirahatkan sebentar.", Toast.LENGTH_LONG).show();
         } else if (t < limit - 2) {
             warned = false;
+        }
+
+        if (Store.p(this).getBoolean("cool", true)) {
+            if (t >= limit + 3) {
+                if (Cooler.apply(this, 2)) Toast.makeText(this, "Mode Dingin: tingkat 2 aktif", Toast.LENGTH_SHORT).show();
+                coolOk = 0;
+            } else if (t >= limit) {
+                if (Cooler.apply(this, 1)) Toast.makeText(this, "Mode Dingin: kecerahan dan refresh rate diturunkan", Toast.LENGTH_SHORT).show();
+                coolOk = 0;
+            } else if (t < limit - 3 && Cooler.level(this) > 0) {
+                if (++coolOk >= 30) {
+                    Cooler.restore(this);
+                    coolOk = 0;
+                    Toast.makeText(this, "Suhu turun, pengaturan dipulihkan", Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                coolOk = 0;
+            }
         }
 
         if (!Settings.canDrawOverlays(this) || !Store.flag(this, session, "hud", true)) return;

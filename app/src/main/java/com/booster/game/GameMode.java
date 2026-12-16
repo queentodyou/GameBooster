@@ -48,6 +48,7 @@ final class GameMode {
                     am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * volume / 100, 0);
         }
         e.apply();
+        Cooler.animStart(c);
 
         if (Store.flag(c, pkg, "clean", true)) Sys.boost(c);
         // layanan memantau layar, menampilkan HUD, dan mengakhiri sesi saat game ditutup
@@ -59,6 +60,8 @@ final class GameMode {
         String pkg = p.getString("session", null);
         if (pkg == null) return;
 
+        Cooler.restore(c);
+        Cooler.animStop(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (p.contains("oldDnd") && nm.isNotificationPolicyAccessGranted()) {
             nm.setInterruptionFilter(p.getInt("oldDnd", NotificationManager.INTERRUPTION_FILTER_ALL));
